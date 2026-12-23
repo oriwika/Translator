@@ -1,0 +1,77 @@
+"""界面文字：说中文的人看中文界面，说日文的人看日文界面。"""
+import ctypes
+
+TEXT = {
+    "zh": {
+        "title": "中日聊天室", "language": "我说", "code": "服务器码", "room": "房间号", "name": "昵称",
+        "mic": "麦克风", "default_mic": "系统默认麦克风", "join": "进入房间", "leave": "离开",
+        "bad_code": "服务器码不对，请重新完整复制。", "fill": "请填写服务器码、房间号和昵称。",
+        "connecting": "正在连接服务器…", "offline": "连接断开，正在重连…",
+        "refused": "服务器拒绝了连接，请确认服务器码是最新的。",
+        "wrong_server": "服务器身份和服务器码不符，已停止连接。",
+        "people": "房间里：{names}", "downloading": "正在下载语音模型 {percent}%（共 {size} MB，只需一次）",
+        "unpacking": "正在解压语音模型，大约一分钟…", "loading": "正在载入语音模型…",
+        "model_failed": "语音模型没有准备好：{error}", "speech_failed": "语音识别出错：{error}",
+        "mic_failed": "打不开麦克风，请检查 Windows 的麦克风权限：{error}",
+        "mic_on": "麦克风：开", "mic_off": "麦克风：关", "mic_wait": "麦克风：准备中",
+        "overlay_show": "悬浮窗", "overlay_move": "调整悬浮窗", "overlay_done": "完成调整",
+        "type_here": "也可以打字…", "unsent": "等待发送…", "copied": "已复制", "hint": "{mic} 开关麦克风，{show} 显示/隐藏悬浮窗，{review} 回看",
+        "hint_hold": "按住 {key} 说话，松开发送。", "hint_always": "麦克风一直在听，停顿一下就发送。",
+        "talking": "正在听你说…", "settings": "设置", "done": "完成", "talk_mode": "说话方式",
+        "hold": "按住说话", "always": "一直听", "drop_fillers": "过滤语气词",
+        "drop_fillers_help": "去掉“呃”“那个”这类犹豫的话；“嗯”可能是在回答，所以会保留。",
+        "keys": "按键", "keys_help": "点右边的按钮，再按新的按键。鼠标侧键只能用来按住说话。",
+        "key_talk": "按住说话", "key_mic": "开关麦克风", "key_show": "显示/隐藏悬浮窗", "key_move": "调整悬浮窗", "key_review": "回看最近几条",
+        "one_language": "只显示中文", "hide_mine": "不显示自己说的话", "back": "背景深浅：{percent}%",
+        "nothing": "还没有消息",
+        "press_key": "请按新的按键，按 Esc 取消。", "press_key_short": "请按键…", "keys_reset": "按键恢复默认",
+        "key_needs_modifier": "请加上 Ctrl 或 Alt，或者用 F1 到 F24，否则游戏会收不到这个键。",
+        "key_taken": "这个按键已经用在别的功能上了。",
+        "hotkey_failed": "快捷键 {key} 被别的程序占用了。",
+        "move_help": "拖动可移动，滚轮可改大小，再按 {key} 固定",
+        "sample_theirs": "敵が左に二人いるよ", "sample_theirs_t": "左边有两个敌人", "sample_mine": "好，我来掩护你",
+        "sample_mine_t": "よし、援護するよ", "friend": "朋友", "me": "我",
+        "error_key": "翻译失败：服务器上的翻译密钥无效", "error_quota": "翻译失败：额度用完或请求太频繁",
+        "error_network": "翻译失败：服务器连不上翻译服务", "error_service": "翻译失败：翻译服务出错",
+    },
+    "ja": {
+        "title": "日中チャットルーム", "language": "話す言語", "code": "サーバーコード", "room": "ルーム番号", "name": "名前",
+        "mic": "マイク", "default_mic": "既定のマイク", "join": "入室", "leave": "退室",
+        "bad_code": "サーバーコードが正しくありません。もう一度全体をコピーしてください。",
+        "fill": "サーバーコード、ルーム番号、名前を入力してください。",
+        "connecting": "サーバーに接続中…", "offline": "接続が切れました。再接続中…",
+        "refused": "サーバーに拒否されました。サーバーコードが最新か確認してください。",
+        "wrong_server": "サーバーがコードと一致しないため、接続を中止しました。",
+        "people": "ルーム内：{names}", "downloading": "音声モデルをダウンロード中 {percent}%（{size} MB、初回のみ）",
+        "unpacking": "音声モデルを展開中（約1分）…", "loading": "音声モデルを読み込み中…",
+        "model_failed": "音声モデルを準備できませんでした：{error}", "speech_failed": "音声認識エラー：{error}",
+        "mic_failed": "マイクを開けません。Windows のマイク設定を確認してください：{error}",
+        "mic_on": "マイク：オン", "mic_off": "マイク：オフ", "mic_wait": "マイク：準備中",
+        "overlay_show": "オーバーレイ", "overlay_move": "位置を調整", "overlay_done": "調整を終了",
+        "type_here": "入力もできます…", "unsent": "送信待ち…", "copied": "コピーしました", "hint": "{mic} マイク切替、{show} オーバーレイ表示/非表示、{review} 見直し",
+        "hint_hold": "{key} を押しながら話し、離すと送信します。", "hint_always": "マイクは常にオンです。話し終えると送信します。",
+        "talking": "聞き取り中…", "settings": "設定", "done": "完了", "talk_mode": "話し方",
+        "hold": "押して話す", "always": "常に聞き取る", "drop_fillers": "フィラーを除く",
+        "drop_fillers_help": "「えっと」「あのー」などを取り除きます。「うん」は返事の可能性があるため残します。",
+        "keys": "キー設定", "keys_help": "右のボタンを押してから、新しいキーを押してください。マウスのサイドボタンは「押して話す」専用です。",
+        "key_talk": "押して話す", "key_mic": "マイク切替", "key_show": "オーバーレイ表示/非表示", "key_move": "オーバーレイ調整", "key_review": "最近の発言を見直す",
+        "one_language": "日本語だけ表示", "hide_mine": "自分の発言を表示しない", "back": "背景の濃さ：{percent}%",
+        "nothing": "まだメッセージがありません",
+        "press_key": "新しいキーを押してください。Esc で中止します。", "press_key_short": "キーを押す…", "keys_reset": "キーを初期設定に戻す",
+        "key_needs_modifier": "Ctrl か Alt を加えるか、F1〜F24 を使ってください。そうしないとゲームにキーが届きません。",
+        "key_taken": "このキーは他の機能で使われています。",
+        "hotkey_failed": "ショートカット {key} は他のアプリが使用中です。",
+        "move_help": "ドラッグで移動、ホイールでサイズ変更、{key} で固定",
+        "sample_theirs": "左边有两个敌人", "sample_theirs_t": "敵が左に二人いるよ", "sample_mine": "よし、援護するよ",
+        "sample_mine_t": "好，我来掩护你", "friend": "相手", "me": "自分",
+        "error_key": "翻訳失敗：サーバーの翻訳キーが無効です", "error_quota": "翻訳失敗：利用枠を超えたか、リクエストが多すぎます",
+        "error_network": "翻訳失敗：サーバーが翻訳サービスに接続できません", "error_service": "翻訳失敗：翻訳サービスのエラー",
+    },
+}
+
+
+def system_language() -> str:
+    try:
+        return "ja" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x11 else "zh"
+    except AttributeError:
+        return "zh"

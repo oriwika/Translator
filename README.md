@@ -4,7 +4,11 @@
 
 一起打游戏的中日双人语音翻译聊天室。你说中文，朋友说日文，两边都能在游戏画面上看到自己语言的译文。
 
-<!-- images -->
+![](docs/images/window-zh.png)
+
+![](docs/images/overlay.png)
+
+_悬浮窗效果图，背景为模拟画面。_
 
 ## 特点
 
@@ -37,7 +41,21 @@ flowchart LR
 | --- | --- |
 | `client/` | Windows 客户端，Python 3.12、CustomTkinter、sherpa-onnx |
 | `server/` | Linux 服务端和安装脚本，只用 Python 标准库 |
+| `packaging/` | 打包脚本和安装包里的说明 |
 | `docs/` | 使用文档 |
+
+## 从源码运行和打包
+
+在 Windows 上安装 Python 3.12，然后运行：
+
+```bat
+py -3.12 -m pip install -r client\requirements.txt
+py -3.12 client\start.py
+```
+
+设置和语音模型会存在仓库根目录的 `data` 里，Git 会忽略它。
+
+在 Linux 上运行 `bash packaging/build.sh`，会在 `dist/` 里生成和 Releases 相同内容的客户端和服务端压缩包。
 
 ## 隐私
 

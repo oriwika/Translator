@@ -4,7 +4,11 @@
 
 一緒にゲームをする日本人と中国人のための、音声翻訳チャットルームです。あなたは日本語、相手は中国語で話し、お互いにゲーム画面の上で自分の言語の翻訳を読めます。
 
-<!-- images -->
+![](docs/images/window-ja.png)
+
+![](docs/images/overlay.png)
+
+_オーバーレイの表示イメージ（背景は合成です）。_
 
 ## 特長
 
@@ -37,7 +41,21 @@ flowchart LR
 | --- | --- |
 | `client/` | Windows クライアント（Python 3.12、CustomTkinter、sherpa-onnx） |
 | `server/` | Linux サーバーとインストーラー（Python 標準ライブラリのみ） |
+| `packaging/` | パッケージ作成スクリプトと同梱の説明書 |
 | `docs/` | 使い方 |
+
+## ソースからの実行とパッケージ作成
+
+Windows に Python 3.12 をインストールし、次を実行します。
+
+```bat
+py -3.12 -m pip install -r client\requirements.txt
+py -3.12 client\start.py
+```
+
+設定と音声モデルはリポジトリ直下の `data` に保存されます（Git の対象外です）。
+
+Linux で `bash packaging/build.sh` を実行すると、Releases と同じ内容のクライアントとサーバーのアーカイブが `dist/` に作成されます。
 
 ## プライバシー
 

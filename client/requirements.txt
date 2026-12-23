@@ -1,0 +1,10 @@
+cffi==2.1.1
+customtkinter==6.0.0
+darkdetect==0.8.0
+numpy==2.5.5
+packaging==26.4
+pillow==13.0.0
+pycparser==3.12
+sherpa-onnx==2.0.4
+sherpa-onnx-core==2.0.4
+sounddevice==0.5.6
