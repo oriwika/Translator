@@ -7,4 +7,4 @@ try:
 
     main.run()
 except Exception:
-    ctypes.windll.user32.MessageBoxW(None, traceback.format_exc(), "中日聊天室启动失败", 0x10)
+    ctypes.windll.user32.MessageBoxW(None, traceback.format_exc(), "Translator 启动失败 / 起動エラー", 0x10)

@@ -1,4 +1,4 @@
-"""中日聊天室客户端：主窗口，负责把麦克风、服务器和悬浮窗连起来。"""
+"""语音翻译聊天室客户端：主窗口，负责把麦克风、服务器和悬浮窗连起来。"""
 import json
 import os
 import queue
@@ -17,8 +17,9 @@ import room
 import speech
 import ui
 import windows
-from overlay import Overlay
+from overlay import DEFAULTS, LIMITS, Overlay
 from strings import TEXT, system_language
+from version import VERSION
 
 DATA = Path(__file__).resolve().parent.parent / "data"  # 所有数据都留在程序自己的文件夹里
 CONFIG = Path("room.json")
@@ -303,7 +304,22 @@ class App:
                   lambda: self._save(drop_fillers=fillers.get())).pack(fill="x")
         self._label(body, 12, text=self.t("drop_fillers_help"), wraplength=440).pack(fill="x", pady=(0, 14))
 
-        self._label(body, 13, text=self.t("keys")).pack(fill="x")
+        self._label(body, 13, text=self.t("overlay_show")).pack(fill="x")
+        sliders = {name: self._overlay_slider(body, name) for name in LIMITS}
+        for name in ("one_language", "hide_mine"):
+            value = tk.BooleanVar(value=self.overlay.settings[name])
+            ui.Switch(body, self.t(name), value, self.lang,
+                      lambda name=name, value=value: self._change_overlay(**{name: value.get()})).pack(fill="x", pady=4)
+
+        def reset_overlay() -> None:
+            """大小、深浅和位置回到默认，两个开关不变。"""
+            self._change_overlay(**{name: DEFAULTS[name] for name in ("x", "bottom", *LIMITS)})
+            for name, show in sliders.items():
+                show(DEFAULTS[name])
+
+        ui.button(body, self.t("overlay_reset"), reset_overlay, self.lang).pack(anchor="w", pady=(8, 4))
+
+        self._label(body, 13, text=self.t("keys")).pack(fill="x", pady=(10, 0))
         self.key_buttons = {}
         for name in keys.DEFAULT:
             row = ctk.CTkFrame(body, fg_color=ui.PANEL, corner_radius=12)
@@ -312,25 +328,32 @@ class App:
             self.key_buttons[name] = ui.button(row, "", lambda name=name: self._record(name), self.lang, width=190)
             self.key_buttons[name].pack(side="right", padx=8, pady=8)
         self.key_message = tk.StringVar(value=self.t("keys_help"))
-        self._label(body, 12, textvariable=self.key_message, wraplength=440).pack(fill="x", pady=(6, 0))
-        self._label(body, 13, text=self.t("overlay_show")).pack(fill="x", pady=(14, 4))
-        for name in ("one_language", "hide_mine"):
-            value = tk.BooleanVar(value=self.overlay.settings[name])
-            ui.Switch(body, self.t(name), value, self.lang,
-                      lambda name=name, value=value: self._change_overlay(**{name: value.get()})).pack(fill="x", pady=4)
-        percent = tk.StringVar()
-
-        def set_back(value: float) -> None:
-            percent.set(self.t("back", percent=round(value * 100)))
-            self._change_overlay(back=round(value, 2))
-
-        percent.set(self.t("back", percent=round(self.overlay.settings["back"] * 100)))
-        self._label(body, 14, ui.TEXT, textvariable=percent).pack(fill="x", pady=(8, 0))
-        slider = ui.slider(body, 0.1, 0.9, set_back)
-        slider.set(self.overlay.settings["back"])
-        slider.pack(fill="x", pady=(4, 10))
+        self._label(body, 12, textvariable=self.key_message, wraplength=440).pack(fill="x", pady=(6, 10))
+        self._label(body, 12, text=f"Translator {VERSION}").pack(fill="x", pady=(6, 10))
         self._draw_keys()
         ui.animate(page, 260, lambda t: page.place(relx=1 - t, rely=0, relwidth=1, relheight=1))
+
+    def _overlay_slider(self, parent, name: str):
+        """一行带百分比的滑块，拖动时悬浮窗立刻跟着变。返回一个函数，用来改滑块显示的值。"""
+        text = tk.StringVar()
+
+        def write(value: float) -> None:
+            text.set(self.t(name, percent=round(value * 100)))
+
+        def change(value: float) -> None:
+            write(value)
+            self._change_overlay(**{name: round(value, 2)})
+
+        self._label(parent, 14, ui.TEXT, textvariable=text).pack(fill="x", pady=(4, 0))
+        slider = ui.slider(parent, *LIMITS[name], change)
+        slider.pack(fill="x", pady=(2, 8))
+
+        def show(value: float) -> None:
+            slider.set(value)
+            write(value)
+
+        show(self.overlay.settings[name])
+        return show
 
     def _close_settings(self) -> None:
         self.recording = None
@@ -546,10 +569,14 @@ class App:
         state = self._mic_state()
         color = {"mic_on": ui.GOOD, "mic_wait": ui.WAIT, "mic_off": ui.MUTED}[state]
         self.mic_button.configure(text="●  " + self.t("talking" if self.talking else state), text_color=color)
-        self.overlay.set_dot(self.voice if self.stream else "off")
+        self._draw_dot()
         hold = self.t("hint_hold", key=self._key("talk")) if self.hold_to_talk else self.t("hint_always")
         self.hint.configure(text=hold + "\n" + self.t(
             "hint", mic=self._key("mic"), show=self._key("show"), review=self._key("review")))
+
+    def _draw_dot(self) -> None:
+        """悬浮窗的小光点只在说话时出现。"""
+        self.overlay.set_dot(self.voice if self.stream and self.voice != "idle" else None)
 
     # ---- 后台事件 ----
     def _pump(self) -> None:
@@ -661,7 +688,7 @@ class App:
     def _on_voice(self, state: str, listener) -> None:
         if listener is self.listener and self.client:
             self.voice = state
-            self.overlay.set_dot(state)
+            self._draw_dot()
 
     def _on_heard(self, text: str) -> None:
         if self.client and self.config.get("drop_fillers", True):

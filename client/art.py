@@ -208,36 +208,33 @@ ORB_FRAMES = 24
 
 @lru_cache(maxsize=256)
 def orb(state: str, size: int, frame: int) -> Image.Image:
-    """麦克风状态的小光点。size 是整张图的边长，光点本身约占三分之一。"""
+    """说话时的小光点：ready 按住了还没听到，hearing 正在听，working 正在识别。size 是整张图的边长，光点本身约占三分之一。"""
     scale = 4
     side = size * scale
     middle, radius = side / 2, side * 0.15
     turn = frame / ORB_FRAMES
     pulse = 0.5 - 0.5 * math.cos(2 * math.pi * turn)
-    color = {"off": (150, 152, 160), "idle": (165, 168, 178), "ready": (255, 255, 255),
-             "hearing": (60, 224, 110), "working": (255, 196, 70)}[state]
+    color = {"ready": (255, 255, 255), "hearing": (60, 224, 110), "working": (255, 196, 70)}[state]
     image = Image.new("RGBA", (side, side), (0, 0, 0, 0))
 
     def circle(r: float, **options) -> None:
         ImageDraw.Draw(image).ellipse((middle - r, middle - r, middle + r, middle + r), **options)
 
-    glow = {"hearing": 0.45 + 0.55 * pulse, "working": 0.5, "ready": 0.55}.get(state, 0)
+    glow = {"hearing": 0.45 + 0.55 * pulse, "working": 0.5, "ready": 0.55}[state]
     mask = Image.new("L", (side, side))
     reach = radius * (1.5 + 0.7 * glow)
     ImageDraw.Draw(mask).ellipse((middle - reach, middle - reach, middle + reach, middle + reach),
-                                 fill=round(210 * glow) if glow else 110)
-    halo = Image.new("RGBA", (side, side), (*(color if glow else (0, 0, 0)), 0))
+                                 fill=round(210 * glow))
+    halo = Image.new("RGBA", (side, side), (*color, 0))
     halo.putalpha(mask.filter(ImageFilter.GaussianBlur(radius * 0.7)))
     image.alpha_composite(halo)
-    if state == "off":
-        circle(radius, outline=(*color, 230), width=round(scale * 1.4))
-    elif state == "working":  # 转动的弧线
+    if state == "working":  # 转动的弧线
         circle(radius * 0.62, fill=(*color, 255))
         r = radius * 1.35
         ImageDraw.Draw(image).arc((middle - r, middle - r, middle + r, middle + r), 360 * turn, 360 * turn + 110,
                                   fill=(*color, 255), width=round(scale * 1.5))
     else:
-        circle(radius * (0.85 + 0.2 * pulse if state == "hearing" else 0.85), fill=(*color, 190 if state == "idle" else 255))
+        circle(radius * (0.85 + 0.2 * pulse if state == "hearing" else 0.85), fill=(*color, 255))
     return image.resize((size, size), Image.LANCZOS)
 
 

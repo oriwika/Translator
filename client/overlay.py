@@ -1,7 +1,8 @@
 """游戏时显示的悬浮窗。
 
 每条消息是一张半透明的玻璃卡片，从下往上排，新消息滑入，旧消息平滑让位、淡出。
-左下角另有一个显示麦克风状态的小光点。平时鼠标可以穿透，没有新消息时只剩小光点。
+平时鼠标可以穿透，没有新消息时什么都不显示。
+自己说话时，左下角会亮起一个小光点，说完就淡出。
 """
 import math
 import time
@@ -12,16 +13,19 @@ from PIL import Image
 import art
 import windows
 
-WIDTH = 0.21  # 卡片最宽占屏幕宽度多少（按 16:9 算）
-MAX_HEIGHT = 0.26  # 所有卡片最高占屏幕高度多少
-FONT = 0.0185  # 主文字占屏幕高度
+WIDTH = 0.29  # 卡片最宽占屏幕宽度多少（按 16:9 算）
+MAX_HEIGHT = 0.36  # 所有卡片最高占屏幕高度多少
+FONT = 0.025  # 主文字占屏幕高度
 MAX_ITEMS = 4  # 最多同时显示几条
 NOTICE_SECONDS = 3
+CONTROL = 0x4  # Tk 事件里表示按着 Ctrl 的位
 FADE_OUT = 0.45
 WHITE, GREY, MINE, RED = "#ffffff", "#c3c9d6", "#cfe5ff", "#ff9b90"
 THEIR_ACCENT, MY_ACCENT = (art.ORANGE, art.PINK), (art.CYAN, art.INDIGO)
 MOVING_DOTS = ("hearing", "working")  # 这两种光点会动
-DEFAULTS = {"x": 0.012, "bottom": 0.56, "scale": 1.0, "back": 0.45, "one_language": False, "hide_mine": False}
+# scale 是整体大小，font 是文字在卡片里的大小，back 是背景深浅
+DEFAULTS = {"x": 0.012, "bottom": 0.56, "scale": 1.0, "font": 1.0, "back": 0.45, "one_language": False, "hide_mine": False}
+LIMITS = {"scale": (0.6, 2.5), "font": (0.7, 2.0), "back": (0.1, 0.9)}
 
 
 def reading_seconds(text: str, mine: bool) -> float:
@@ -57,10 +61,13 @@ class Overlay:
         self.visible, self.moving = True, False
         self._cards = {}  # 编号 -> _Card
         self._sample = {}  # 调整位置时显示的示例
-        self._dot = None
-        self._dot_frame = 0
         self._drag = None
-        self._timer = self._dot_timer = None
+        self._timer = None
+        self._dot = None  # 光点现在的状态，None 是没在说话
+        self._dot_look = None  # 画出来的状态，淡出时还是之前的样子
+        self._dot_opacity = 0.0
+        self._dot_frame = 0
+        self._dot_timer = None
         self._last = 0.0
         self._panel, self._orb = windows.ImageWindow(root), windows.ImageWindow(root)
         self._panel.window.bind("<ButtonPress-1>", self._grab)
@@ -110,7 +117,7 @@ class Overlay:
         self._wake()
 
     def set_dot(self, state) -> None:
-        """state 是 art.orb 的状态名称，None 表示不显示。"""
+        """state 是 art.orb 的状态名称，None 表示没在说话。"""
         if state != self._dot:
             self._dot, self._dot_frame = state, 0
             self._draw_dot()
@@ -134,7 +141,10 @@ class Overlay:
             self._on_changed(self.settings)
         self._raise()
         self._wake()
-        self._draw_dot()
+        if moving:
+            self._panel.take_focus()
+        else:
+            self._panel.give_back_focus()
 
     # ---- 动画 ----
     def _wake(self) -> None:
@@ -177,7 +187,8 @@ class Overlay:
 
     def _arrange(self, order: list, now: float, near: float) -> bool:
         """更新每张卡片的位置和透明度，返回还有没有在动的。"""
-        gap, limit = round(self._unit() * 0.3), self._screen[1] * MAX_HEIGHT * self.settings["scale"]
+        gap = round(self._unit() * 0.3)
+        limit = self._screen[1] * min(0.9, MAX_HEIGHT * self.settings["scale"] * self.settings["font"])
         busy, y = False, 0
         for index, card in enumerate(reversed(order)):
             leaving = card.until - now <= FADE_OUT
@@ -222,7 +233,9 @@ class Overlay:
     def _render(self, item: dict) -> tuple:
         width = round(self._screen[1] * 16 / 9 * WIDTH * self.settings["scale"])
         accent = () if "notice" in item else MY_ACCENT if item["mine"] else THEIR_ACCENT
-        return art.glass_card(self._blocks(item), width, self._unit(), self.settings["back"], accent, fit=True)
+        blocks = [(text, lang, size * self.settings["font"], color, bold)
+                  for text, lang, size, color, bold in self._blocks(item)]
+        return art.glass_card(blocks, width, self._unit(), self.settings["back"], accent, fit=True)
 
     def _blocks(self, item: dict) -> list:
         if "notice" in item:
@@ -247,15 +260,24 @@ class Overlay:
         if self._dot_timer:
             self._root.after_cancel(self._dot_timer)
             self._dot_timer = None
-        if self._dot is None or not (self.visible or self.moving):
+        self._dot_look = self._dot or self._dot_look
+        target = 1.0 if self._dot and self.visible else 0.0
+        self._dot_opacity += (target - self._dot_opacity) * 0.35
+        if abs(target - self._dot_opacity) < 0.03:
+            self._dot_opacity = target
+        if not self._dot_opacity:
             self._orb.hide()
             return
-        size = max(26, round(self._unit() * 1.7))
+        size = max(26, round(self._unit() * 1.4))
         x = round(self.settings["x"] * self._screen[0]) - size // 4
         y = round(self.settings["bottom"] * self._screen[1]) + round(self._unit() * 0.1)
         x, y = max(0, min(x, self._screen[0] - size)), min(y, self._screen[1] - size)
-        self._orb.show(art.orb(self._dot, size, self._dot_frame), x, y)
-        if self._dot in MOVING_DOTS:
+        image = art.orb(self._dot_look, size, self._dot_frame)
+        if self._dot_opacity < 1:
+            image = image.copy()
+            image.putalpha(image.getchannel("A").point(lambda v: int(v * self._dot_opacity)))
+        self._orb.show(image, x, y)
+        if self._dot in MOVING_DOTS or self._dot_opacity != target:
             self._dot_frame = (self._dot_frame + 1) % art.ORB_FRAMES
             self._dot_timer = self._root.after(45, self._draw_dot)
 
@@ -279,11 +301,12 @@ class Overlay:
         self.settings["x"] = min(0.95, max(0.0, start_x + (event.x_root - x) / self._screen[0]))
         self.settings["bottom"] = min(0.98, max(0.05, start_bottom + (event.y_root - y) / self._screen[1]))
         self._wake()
-        self._draw_dot()
 
     def _wheel(self, event) -> None:
         if self.moving:
+            name = "font" if event.state & CONTROL else "scale"
+            low, high = LIMITS[name]
             step = 0.05 if event.delta > 0 else -0.05
-            self.settings["scale"] = min(2.0, max(0.6, self.settings["scale"] + step))
+            self.settings[name] = round(min(high, max(low, self.settings[name] + step)), 2)
             self._redraw_all()
-            self._draw_dot()
+    

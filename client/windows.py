@@ -28,6 +28,8 @@ if WINDOWS:
     gdi32.SelectObject.argtypes = (wintypes.HDC, wintypes.HGDIOBJ)
     gdi32.DeleteObject.argtypes = (wintypes.HGDIOBJ,)
     gdi32.DeleteDC.argtypes = (wintypes.HDC,)
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
     user32.GetAncestor.restype = wintypes.HWND
     user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
     user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
@@ -40,6 +42,7 @@ _GWL_EXSTYLE = -20
 _TRANSPARENT, _TOOLWINDOW, _LAYERED, _NOACTIVATE = 0x20, 0x80, 0x80000, 0x08000000
 _TOPMOST = wintypes.HWND(-1)
 _NOSIZE_NOMOVE_NOACTIVATE = 0x1 | 0x2 | 0x10
+_NOZORDER_NOACTIVATE = 0x4 | 0x10
 _MOD_NOREPEAT = 0x4000
 _MOD_FLAGS = {0x12: 0x1, 0x11: 0x2, 0x10: 0x4}  # Alt、Ctrl、Shift 的键码 -> 注册用的标志
 _WM_HOTKEY, _WM_APP = 0x0312, 0x8000
@@ -71,6 +74,7 @@ class ImageWindow:
         self.window.overrideredirect(True)
         self.window.geometry(f"10x10+{self._AWAY}+{self._AWAY}")
         self._hidden = True
+        self._before = None
         if WINDOWS:
             self.window.update_idletasks()
             self._handle = user32.GetAncestor(self.window.winfo_id(), 2)
@@ -86,6 +90,18 @@ class ImageWindow:
         if new != old:
             user32.SetWindowLongPtrW(self._handle, _GWL_EXSTYLE, new)
         user32.SetWindowPos(self._handle, _TOPMOST, 0, 0, 0, 0, _NOSIZE_NOMOVE_NOACTIVATE)
+
+    def take_focus(self) -> None:
+        """临时拿到焦点：没有焦点的窗口不一定收得到滚轮。"""
+        if WINDOWS:
+            self._before = user32.GetForegroundWindow()
+            self.window.focus_force()
+
+    def give_back_focus(self) -> None:
+        """把焦点还给 take_focus 之前的窗口，通常是游戏。"""
+        if WINDOWS and self._before:
+            user32.SetForegroundWindow(self._before)
+            self._before = None
 
     def hide(self) -> None:
         if not self._hidden:
@@ -118,6 +134,8 @@ class ImageWindow:
             gdi32.SelectObject(memory, previous)
             if not done:
                 raise ctypes.WinError(error)
+            # Tk 只认自己那层内窗口上的滚轮，所以内窗口要和图片一样大
+            user32.SetWindowPos(self.window.winfo_id(), None, 0, 0, width, height, _NOZORDER_NOACTIVATE)
         finally:
             gdi32.DeleteObject(bitmap)
             gdi32.DeleteDC(memory)
