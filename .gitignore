@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+# 本机的设置、服务器码、语音模型和聊天记录
+/data/
+messages.db*
+*.pem
+.env
