@@ -1,8 +1,10 @@
-# 日中チャットルーム
+# Translator
 
 [中文](README.md)
 
-一緒にゲームをする日本人と中国人のための、音声翻訳チャットルームです。あなたは日本語、相手は中国語で話し、お互いにゲーム画面の上で自分の言語の翻訳を読めます。
+違う言語を話す友達とゲームをするための、音声翻訳チャットルームです。それぞれ自分の言語で話し、ゲーム画面の上で翻訳を読めます。
+
+現在の対応言語は日本語と中国語です。
 
 ![](docs/images/window-ja.png)
 
@@ -24,7 +26,7 @@ _オーバーレイの表示イメージ（背景は合成です）。_
 1 人がサーバーを用意し、2 人がそれぞれクライアントを起動します。
 
 1. **サーバー**：公開 IP を持つ Linux サーバーと、[Microsoft Translator](https://azure.microsoft.com/ja-jp/pricing/details/translator/) のキー（無料枠は毎月 200 万文字）を用意します。[サーバーの使い方](docs/server.ja.md)に沿ってインストールすると、サーバーコードが表示されます。
-2. **クライアント**：Windows で [`fanyiqi-client-windows-x64.zip`](https://github.com/oriwika/Translator/releases/latest) をダウンロードして展開し、`start.bat` をダブルクリックします。サーバーコード、ルーム番号、名前を入力してください。詳しくは[クライアントの使い方](docs/client.ja.md)をご覧ください。
+2. **クライアント**：Windows で [`translator-client-windows-x64.zip`](https://github.com/oriwika/Translator/releases/latest) をダウンロードして展開し、`start.bat` をダブルクリックします。サーバーコード、ルーム番号、名前を入力してください。詳しくは[クライアントの使い方](docs/client.ja.md)をご覧ください。
 
 ゲームはボーダーレスウィンドウに設定してください。
 

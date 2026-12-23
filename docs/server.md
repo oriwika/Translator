@@ -28,11 +28,11 @@
 
 ## 2. 安装
 
-从 [Releases](https://github.com/oriwika/Translator/releases/latest) 下载 `fanyiqi-server.tar.gz`，在自己电脑上进入它所在的文件夹，运行下面两行。把 `用户名@服务器IP` 换成你自己的：
+从 [Releases](https://github.com/oriwika/Translator/releases/latest) 下载 `translator-server.tar.gz`，在自己电脑上进入它所在的文件夹，运行下面两行。把 `用户名@服务器IP` 换成你自己的：
 
 ```bash
-scp fanyiqi-server.tar.gz 用户名@服务器IP:~
-ssh -t 用户名@服务器IP "tar xzf fanyiqi-server.tar.gz && sudo bash fanyiqi-server/install.sh"
+scp translator-server.tar.gz 用户名@服务器IP:~
+ssh -t 用户名@服务器IP "tar xzf translator-server.tar.gz && sudo bash translator-server/install.sh"
 ```
 
 按提示依次填写：
@@ -61,7 +61,7 @@ ssh -t 用户名@服务器IP "tar xzf fanyiqi-server.tar.gz && sudo bash fanyiqi
 | 查看状态 | `systemctl status fanyiqi` |
 | 查看日志 | `sudo journalctl -u fanyiqi -n 50` |
 | 重启 | `sudo systemctl restart fanyiqi` |
-| 再次显示服务器码 | `sudo bash ~/fanyiqi-server/install.sh` |
+| 再次显示服务器码 | `sudo bash ~/translator-server/install.sh` |
 
 **更新**：下载新的压缩包，重复安装的两行命令。已有的配置、证书和聊天记录都会保留，服务器码不变。
 
@@ -79,7 +79,7 @@ ssh -t 用户名@服务器IP "tar xzf fanyiqi-server.tar.gz && sudo bash fanyiqi
 | `TRANSLATE_KEY` | 翻译密钥 |
 | `TRANSLATE_REGION` | 微软翻译的区域 |
 
-改完后再运行一次 `sudo bash ~/fanyiqi-server/install.sh`，它会重启服务并显示服务器码。改了地址、端口或口令后，服务器码会变，所有人都要换成新的。换端口时，新端口要自己在防火墙里放行。
+改完后再运行一次 `sudo bash ~/translator-server/install.sh`，它会重启服务并显示服务器码。改了地址、端口或口令后，服务器码会变，所有人都要换成新的。换端口时，新端口要自己在防火墙里放行。
 
 ### 服务器码泄露了怎么办
 
@@ -87,7 +87,7 @@ ssh -t 用户名@服务器IP "tar xzf fanyiqi-server.tar.gz && sudo bash fanyiqi
 
 ```bash
 sudo sed -i "s/^ROOM_TOKEN=.*/ROOM_TOKEN=$(openssl rand -hex 16)/" /etc/fanyiqi/env
-sudo bash ~/fanyiqi-server/install.sh
+sudo bash ~/translator-server/install.sh
 ```
 
 ### 聊天记录
@@ -115,7 +115,7 @@ sudo userdel fanyiqi
 
 - 同时最多 50 个连接
 - 每条消息最多 500 个字
-- 只支持中文和日文互译
+- 目前支持中文和日文互译
 
 ## 常见问题
 

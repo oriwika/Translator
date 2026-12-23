@@ -1,4 +1,4 @@
-"""中日翻译：微软翻译或 DeepSeek。"""
+"""翻译：微软翻译或 DeepSeek。"""
 import http.client
 import json
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 安装或更新中日聊天室服务器。用法：sudo bash install.sh
+# 安装或更新 Translator 服务端。用法：sudo bash install.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -53,7 +53,7 @@ fi
 
 cat > /etc/systemd/system/fanyiqi.service <<EOF
 [Unit]
-Description=Chinese-Japanese chat room
+Description=Translator chat room
 After=network-online.target
 Wants=network-online.target
 

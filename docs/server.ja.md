@@ -28,11 +28,11 @@
 
 ## 2. インストール
 
-[Releases](https://github.com/oriwika/Translator/releases/latest) から `fanyiqi-server.tar.gz` をダウンロードし、自分の PC でそのフォルダーに移動して次の 2 行を実行します。`user@server-ip` は自分の環境に合わせてください。
+[Releases](https://github.com/oriwika/Translator/releases/latest) から `translator-server.tar.gz` をダウンロードし、自分の PC でそのフォルダーに移動して次の 2 行を実行します。`user@server-ip` は自分の環境に合わせてください。
 
 ```bash
-scp fanyiqi-server.tar.gz user@server-ip:~
-ssh -t user@server-ip "tar xzf fanyiqi-server.tar.gz && sudo bash fanyiqi-server/install.sh"
+scp translator-server.tar.gz user@server-ip:~
+ssh -t user@server-ip "tar xzf translator-server.tar.gz && sudo bash translator-server/install.sh"
 ```
 
 インストーラーの表示は中国語です。次の順に入力します。
@@ -61,7 +61,7 @@ ssh -t user@server-ip "tar xzf fanyiqi-server.tar.gz && sudo bash fanyiqi-server
 | 状態の確認 | `systemctl status fanyiqi` |
 | ログの確認 | `sudo journalctl -u fanyiqi -n 50` |
 | 再起動 | `sudo systemctl restart fanyiqi` |
-| サーバーコードの再表示 | `sudo bash ~/fanyiqi-server/install.sh` |
+| サーバーコードの再表示 | `sudo bash ~/translator-server/install.sh` |
 
 **更新**：新しいアーカイブをダウンロードし、インストールの 2 行をもう一度実行します。設定、証明書、履歴は残り、サーバーコードも変わりません。
 
@@ -79,7 +79,7 @@ ssh -t user@server-ip "tar xzf fanyiqi-server.tar.gz && sudo bash fanyiqi-server
 | `TRANSLATE_KEY` | 翻訳キー |
 | `TRANSLATE_REGION` | Microsoft Translator のリージョン |
 
-変更後に `sudo bash ~/fanyiqi-server/install.sh` を実行すると、サービスが再起動し、サーバーコードが表示されます。アドレス、ポート、合言葉を変えるとコードも変わるので、全員が新しいコードに入れ替えてください。ポートを変えた場合は、新しいポートを自分で開放する必要があります。
+変更後に `sudo bash ~/translator-server/install.sh` を実行すると、サービスが再起動し、サーバーコードが表示されます。アドレス、ポート、合言葉を変えるとコードも変わるので、全員が新しいコードに入れ替えてください。ポートを変えた場合は、新しいポートを自分で開放する必要があります。
 
 ### サーバーコードが漏れたとき
 
@@ -87,7 +87,7 @@ ssh -t user@server-ip "tar xzf fanyiqi-server.tar.gz && sudo bash fanyiqi-server
 
 ```bash
 sudo sed -i "s/^ROOM_TOKEN=.*/ROOM_TOKEN=$(openssl rand -hex 16)/" /etc/fanyiqi/env
-sudo bash ~/fanyiqi-server/install.sh
+sudo bash ~/translator-server/install.sh
 ```
 
 ### 履歴
@@ -115,7 +115,7 @@ sudo userdel fanyiqi
 
 - 同時接続は最大 50
 - 1 件のメッセージは最大 500 文字
-- 対応言語は中国語と日本語のみ
+- 現在の対応言語は中国語と日本語
 
 ## 困ったとき
 

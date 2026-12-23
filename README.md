@@ -1,8 +1,10 @@
-# 中日聊天室
+# Translator
 
 [日本語](README.ja.md)
 
-一起打游戏的中日双人语音翻译聊天室。你说中文，朋友说日文，两边都能在游戏画面上看到自己语言的译文。
+和不同语言的朋友一起打游戏时用的语音翻译聊天室。各说各的语言，都能在游戏画面上看到译文。
+
+目前支持中文和日文互译。
 
 ![](docs/images/window-zh.png)
 
@@ -24,7 +26,7 @@ _悬浮窗效果图，背景为模拟画面。_
 需要一个人架设服务器，两个人各自打开客户端。
 
 1. **服务端**：准备一台有公网 IP 的 Linux 服务器和一个[微软翻译](https://azure.microsoft.com/pricing/details/translator/)密钥（免费档每月 200 万字符）。按[服务端使用文档](docs/server.md)安装，得到一行服务器码。
-2. **客户端**：在 Windows 上下载 [`fanyiqi-client-windows-x64.zip`](https://github.com/oriwika/Translator/releases/latest)，解压后双击 `start.bat`，填服务器码、房间号和昵称。详见[客户端使用文档](docs/client.md)。
+2. **客户端**：在 Windows 上下载 [`translator-client-windows-x64.zip`](https://github.com/oriwika/Translator/releases/latest)，解压后双击 `start.bat`，填服务器码、房间号和昵称。详见[客户端使用文档](docs/client.md)。
 
 游戏请设成无边框窗口模式。
 
