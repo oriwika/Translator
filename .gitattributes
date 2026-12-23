@@ -4,3 +4,4 @@
 *.onnx binary
 *.ico binary
 *.png binary
+packaging/*.txt text eol=crlf
