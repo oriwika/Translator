@@ -5,6 +5,7 @@ import queue
 import shutil
 import sqlite3
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 
@@ -18,6 +19,7 @@ import keys
 import room
 import speech
 import ui
+import vrchat
 import windows
 from overlay import DEFAULTS, LIMITS, Overlay
 from records import Records
@@ -28,6 +30,7 @@ DATA = Path(__file__).resolve().parent.parent / "data"  # 所有数据都留在�
 CONFIG = Path("room.json")
 VAD = "silero_vad.onnx"
 PREVIEW_SECONDS = 5  # 改悬浮窗设置时，示例显示多久
+CHATBOX_SECONDS = 20  # 断线后补发的旧消息超过这么久，就不再发到 VRChat
 DRAFT_SHOWN = 120  # 悬浮窗里最多显示没发送的话的最后多少字
 LANGUAGES = {"中文": "zh", "日本語": "ja"}
 
@@ -61,6 +64,9 @@ class App:
         self.hold_to_talk = self.config.get("hold_to_talk", True)
         self.manual_send = self.config.get("manual_send", False)  # 说的话先积累，按快捷键才发送
         self.timing = {**speech.TIMING, **self.config.get("timing", {})}
+        self.vrchat = {**vrchat.DEFAULT, **self.config.get("vrchat", {})}
+        self.chatbox = vrchat.Chatbox(self.vrchat["address"])
+        self.said_at = {}  # 等译文的自己的消息：cid -> 说的时间，译文到了才发到 VRChat
         self.keys = {**keys.DEFAULT, **self.config.get("keys", {})}
         self.talking = False
         self.voice = "idle"  # speech.Listener 报告的状态
@@ -370,6 +376,8 @@ class App:
 
         ui.button(body, self.t("overlay_reset"), reset_overlay, self.lang).pack(anchor="w", pady=(8, 4))
 
+        self._vrchat_settings(body)
+
         self._label(body, 13, text=self.t("keys")).pack(fill="x", pady=(10, 0))
         self.key_buttons = {}
         for name in keys.DEFAULT:
@@ -383,6 +391,46 @@ class App:
         self._label(body, 12, text=f"Translator {VERSION}").pack(fill="x", pady=(6, 10))
         self._draw_keys()
         self._open_page(page)
+
+    def _vrchat_settings(self, parent) -> None:
+        self._label(parent, 13, text="VRChat").pack(fill="x", pady=(10, 4))
+        on = tk.BooleanVar(value=self.vrchat["on"])
+
+        def switched() -> None:
+            self.vrchat["on"] = on.get()
+            self._save(vrchat=self.vrchat)
+            if not on.get():
+                self.chatbox.clear()
+
+        ui.Switch(parent, self.t("vrchat_on"), on, self.lang, switched).pack(fill="x")
+        self._label(parent, 12, text=self.t("vrchat_help"), wraplength=440).pack(fill="x", pady=(0, 6))
+        row = ctk.CTkFrame(parent, fg_color="transparent")
+        row.pack(fill="x")
+        self._label(row, 14, ui.TEXT, text=self.t("vrchat_address")).pack(side="left")
+        address = ui.entry(row, self.lang, width=170)
+        address.insert(0, self.vrchat["address"])
+        address.pack(side="left", padx=10)
+        message = self._label(parent, 12, text="", wraplength=440)
+
+        def changed(_event=None) -> bool:
+            try:
+                self.chatbox.target = vrchat.parse_address(address.get())
+            except ValueError:
+                message.configure(text=self.t("vrchat_bad_address"), text_color=ui.BAD)
+                return False
+            self.vrchat["address"] = address.get().strip()
+            self._save(vrchat=self.vrchat)
+            message.configure(text="")
+            return True
+
+        def test() -> None:
+            if changed():
+                self.chatbox.say(self.t("vrchat_sample"), self.t("vrchat_sample_t"))
+                message.configure(text=self.t("vrchat_tested"), text_color=ui.MUTED)
+
+        address.bind("<KeyRelease>", changed)
+        ui.button(row, self.t("vrchat_test"), test, self.lang, width=110).pack(side="left")
+        message.pack(fill="x", pady=(4, 0))
 
     def _slider(self, parent, name: str, limits: tuple, value: float, change):
         """一行带数值的滑块，拖动时调用 change(名称=数值)。返回一个函数，用来改滑块显示的值。"""
@@ -503,12 +551,15 @@ class App:
         self.overlay.clear()
         self.send_waiting = False
         self.draft_parts.clear()
+        self.said_at.clear()
+        self.chatbox.clear()
         self.client.close()
         self.client = None
         self._show_join(status)
 
     def _quit(self) -> None:
         self._close_mic()
+        self.chatbox.clear()
         if self.client:
             self.client.close()
         if self.records:
@@ -520,6 +571,7 @@ class App:
             cid = self.client.say(part)
             self.mine.add(cid)
             self.unsent[cid] = part
+            self.said_at[cid] = time.monotonic()
             self._show_unsent(cid)
 
     # ---- 输入框和积累着还没发送的话 ----
@@ -731,6 +783,8 @@ class App:
         if self.send_waiting and not self.talking and self.voice == "idle":
             self._send_draft()
         speaking = self.voice == "hearing" or self.talking
+        self.chatbox.set_typing(self.vrchat["on"] and self.voice in ("hearing", "working"))
+        self.chatbox.tick()
         if self.client:
             self.header.energy = 1.0 if speaking else 0.5  # 说话时标题后面的光晕变浓
         if self.client and speaking:
@@ -774,6 +828,13 @@ class App:
             self._show_message(message)
             self._draw_overlay(message)
             self._record_messages([message])
+            self._to_vrchat(message)
+
+    def _to_vrchat(self, message: dict) -> None:
+        """自己刚说的话有译文了，发到 VRChat 聊天框。翻译失败就只发原文。"""
+        said_at = self.said_at.pop(message["cid"], None)
+        if self.vrchat["on"] and said_at and time.monotonic() - said_at < CHATBOX_SECONDS:
+            self.chatbox.say(message["text"], message["translation"] or "")
 
     def _record_messages(self, messages: list) -> None:
         """存到本机的聊天记录里。"""
