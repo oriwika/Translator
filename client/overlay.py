@@ -2,7 +2,7 @@
 
 每条消息是一张半透明的玻璃卡片，从下往上排，新消息滑入，旧消息平滑让位、淡出。
 平时鼠标可以穿透，没有新消息时什么都不显示。
-自己说话时，左下角会亮起一个小光点，说完就淡出。
+自己说话时，左下角会亮起一个小光点，说完就淡出。积累着还没发送的话会一直显示在最下面。
 """
 import math
 import time
@@ -23,16 +23,11 @@ FADE_OUT = 0.45
 WHITE, GREY, MINE, RED = "#ffffff", "#c3c9d6", "#cfe5ff", "#ff9b90"
 THEIR_ACCENT, MY_ACCENT = (art.ORANGE, art.PINK), (art.CYAN, art.INDIGO)
 MOVING_DOTS = ("hearing", "working")  # 这两种光点会动
-# scale 是整体大小，font 是文字在卡片里的大小，back 是背景深浅
-DEFAULTS = {"x": 0.012, "bottom": 0.56, "scale": 1.0, "font": 1.0, "back": 0.45, "one_language": False, "hide_mine": False}
-LIMITS = {"scale": (0.6, 2.5), "font": (0.7, 2.0), "back": (0.1, 0.9)}
-
-
-def reading_seconds(text: str, mine: bool) -> float:
-    """停留时间：给够瞥一眼的时间，再按字数加。"""
-    if mine:
-        return min(8.0, 3 + 0.1 * len(text))
-    return min(20.0, 4 + 0.3 * len(text))
+NOTICE, DRAFT = math.inf, 1 << 60  # 提示和没发送的话的编号，比所有消息都大，所以排在最下面
+# scale 是整体大小，font 是文字在卡片里的大小，back 是背景深浅，stay 是最短的一句停留几秒
+DEFAULTS = {"x": 0.012, "bottom": 0.56, "scale": 1.0, "font": 1.0, "back": 0.45, "stay": 4,
+            "one_language": False, "hide_mine": False}
+LIMITS = {"scale": (0.6, 2.5), "font": (0.7, 2.0), "back": (0.1, 0.9), "stay": (2, 60)}
 
 
 class _Card:
@@ -81,17 +76,31 @@ class Overlay:
         if mine and self.settings["hide_mine"]:
             return
         self._put(number, dict(mine=mine, name=name, text=text, translation=translation, error=error),
-                  reading_seconds(text if mine else translation or text, mine))
+                  self._reading_seconds(text if mine else translation or text, mine))
 
-    def review(self, messages: list) -> None:
-        """重新显示几条消息，停留到足够全部看完。messages 里是 (编号, show 的其他参数)。"""
+    def _reading_seconds(self, text: str, mine: bool) -> float:
+        """停留时间：给够瞥一眼的时间，再按字数加。自己说的只要确认一下，所以短一些。"""
+        stay = self.settings["stay"]
+        return 0.75 * stay + min(5, 0.1 * len(text)) if mine else stay + min(16, 0.3 * len(text))
+
+    def review(self, messages: list, seconds: float = 0) -> None:
+        """重新显示几条消息。messages 里是 (编号, show 的其他参数)；不给 seconds 就停留到足够全部看完。"""
         shown = [m for m in messages if not (m[1]["mine"] and self.settings["hide_mine"])][-MAX_ITEMS:]
-        seconds = min(20.0, sum(reading_seconds(m["translation"] or m["text"], m["mine"]) for _, m in shown))
+        seconds = seconds or min(self.settings["stay"] + 16, sum(
+            self._reading_seconds(m["translation"] or m["text"], m["mine"]) for _, m in shown))
         for number, message in shown:
             self._put(number, message, seconds)
 
     def notice(self, text: str) -> None:
-        self._put(math.inf, dict(notice=text), NOTICE_SECONDS)
+        self._put(NOTICE, dict(notice=text), NOTICE_SECONDS)
+
+    def draft(self, title: str, text: str) -> None:
+        """显示积累着还没发送的话，直到用空的 text 再调用一次。"""
+        if text:
+            self._put(DRAFT, dict(draft=text, title=title), math.inf)
+        elif DRAFT in self._cards:
+            self._expire(self._cards[DRAFT])
+            self._wake()
 
     def _put(self, number, item: dict, seconds: float) -> None:
         now = time.monotonic()
@@ -102,7 +111,7 @@ class Overlay:
             card.until = now + seconds
         else:
             self._cards[number] = _Card(item, now + seconds)
-        messages = sorted(n for n, c in self._cards.items() if "notice" not in c.item)
+        messages = sorted(n for n, c in self._cards.items() if "text" in c.item)
         for extra in messages[:-MAX_ITEMS]:
             self._expire(self._cards[extra])
         self._wake()
@@ -182,7 +191,10 @@ class Overlay:
         elif self.moving:
             return
         else:
-            delay = max(15, int((min(card.until for card in order) - FADE_OUT - now) * 1000) + 1)
+            soonest = min(card.until for card in order)
+            if soonest == math.inf:
+                return  # 只剩没发送的话，等内容变化
+            delay = max(15, int((soonest - FADE_OUT - now) * 1000) + 1)
         self._timer = self._root.after(delay, self._step)
 
     def _arrange(self, order: list, now: float, near: float) -> bool:
@@ -192,7 +204,7 @@ class Overlay:
         busy, y = False, 0
         for index, card in enumerate(reversed(order)):
             leaving = card.until - now <= FADE_OUT
-            if index and y + card.height > limit and not leaving and not self.moving:
+            if index and y + card.height > limit and not leaving and not self.moving and "draft" not in card.item:
                 self._expire(card)  # 放不下了，旧的先走
                 leaving = True
             if card.y is None:
@@ -232,7 +244,7 @@ class Overlay:
 
     def _render(self, item: dict) -> tuple:
         width = round(self._screen[1] * 16 / 9 * WIDTH * self.settings["scale"])
-        accent = () if "notice" in item else MY_ACCENT if item["mine"] else THEIR_ACCENT
+        accent = () if "notice" in item else MY_ACCENT if "draft" in item or item["mine"] else THEIR_ACCENT
         blocks = [(text, lang, size * self.settings["font"], color, bold)
                   for text, lang, size, color, bold in self._blocks(item)]
         return art.glass_card(blocks, width, self._unit(), self.settings["back"], accent, fit=True)
@@ -240,6 +252,8 @@ class Overlay:
     def _blocks(self, item: dict) -> list:
         if "notice" in item:
             return [(item["notice"], self.lang, 0.75, GREY, False)]
+        if "draft" in item:
+            return [(item["title"], self.lang, 0.62, MY_ACCENT[0], True), (item["draft"], self.lang, 0.8, MINE, True)]
         other_lang = "ja" if self.lang == "zh" else "zh"
         translation = "…" if item["translation"] is None else item["translation"]
         if item["mine"]:  # 自己说的只用来确认有没有听错，所以小而淡

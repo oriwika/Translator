@@ -14,7 +14,9 @@ import numpy as np
 import sherpa_onnx
 
 SAMPLE_RATE = 16000
-SILENCE_SECONDS = 0.7  # 停顿多久算一句说完
+# 可以在设置里改：pause 是停顿多少秒算一句说完，shortest 是短于多少秒的声音不算说话
+TIMING = {"pause": 0.7, "shortest": 0.25}
+TIMING_LIMITS = {"pause": (0.3, 3.0), "shortest": (0.1, 1.5)}
 PRE_ROLL = int(0.3 * SAMPLE_RATE)  # 断句会切掉句首一点声音，往前补回来
 
 _RELEASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
@@ -111,6 +113,13 @@ def drop_fillers(text: str, language: str) -> str:
     return re.sub(rf"^(?:{_BREAK}|{clear}|{filler}(?={_BREAK}))+", "", text)
 
 
+def join_sentences(before: str, text: str, language: str) -> str:
+    """把新说的一句接在后面，前一句没有标点时补一个逗号。"""
+    if before and not re.search(rf"{_BREAK}$", before):
+        before += "、" if language == "ja" else "，"
+    return before + text
+
+
 def recognize(recognizer, samples: np.ndarray) -> str:
     stream = recognizer.create_stream()
     stream.accept_waveform(SAMPLE_RATE, samples)
@@ -122,17 +131,18 @@ class Listener:
     """接收音频块，每说完一句就回调 on_text(文字)。
 
     on_state 报告状态变化：idle 没人说话，ready 按住了但还没听到，hearing 正在听，working 正在识别。
-    hold_to_talk 为真时只识别 press() 和 release() 之间的声音，松开后立刻出结果。
+    hold_to_talk 为真时只识别 press() 和 release() 之间的声音，松开后立刻出结果。timing 的内容和 TIMING 一样。
     """
 
-    def __init__(self, recognizer, hold_to_talk: bool, vad_path: str, on_text, on_state, on_error):
+    def __init__(self, recognizer, hold_to_talk: bool, timing: dict, vad_path: str, on_text, on_state, on_error):
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = vad_path
         config.silero_vad.threshold = 0.5
-        config.silero_vad.min_silence_duration = SILENCE_SECONDS
-        config.silero_vad.min_speech_duration = 0.25
+        config.silero_vad.min_silence_duration = timing["pause"]
+        config.silero_vad.min_speech_duration = min(timing["shortest"], TIMING["shortest"])
         config.silero_vad.max_speech_duration = 15
         config.sample_rate = SAMPLE_RATE
+        self._shortest = int(timing["shortest"] * SAMPLE_RATE)
         self._window = config.silero_vad.window_size
         self._vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=60)
         self._open = not hold_to_talk
@@ -230,6 +240,9 @@ class Listener:
                 samples = np.concatenate([before, samples])
             self._last_end = start + len(self._vad.front.samples)
             self._vad.pop()
+            # 不靠断句模型过滤：它把阈值调大后，会把长句里短暂停顿之前的话也丢掉
+            if self._last_end - start < self._shortest:
+                continue
             self._report("working")
             text = recognize(self._recognizer, samples)
             if not is_noise(text):

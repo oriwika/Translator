@@ -9,6 +9,7 @@ import uuid
 
 RETRY_SECONDS = (1, 2, 5, 10)
 PING_SECONDS = 15
+MAX_TEXT = 500  # 服务器一条消息最多收多少字
 
 
 class WrongServer(Exception):
@@ -25,6 +26,17 @@ def parse_code(code: str):
     if not (isinstance(host, str) and isinstance(port, int) and isinstance(finger, str) and isinstance(token, str)):
         raise ValueError("fields")
     return host, port, finger, token
+
+
+def split_text(text: str) -> list:
+    """太长的话分成几条，尽量在句子结尾处断开。"""
+    parts = []
+    while len(text) > MAX_TEXT:
+        head = text[:MAX_TEXT]
+        cut = max(head.rfind(mark) for mark in "。！？!?") + 1 or max(head.rfind(mark) for mark in "，、, ") + 1 or MAX_TEXT
+        parts.append(text[:cut])
+        text = text[cut:]
+    return [*parts, text]
 
 
 class RoomClient:

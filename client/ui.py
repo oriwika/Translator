@@ -132,6 +132,14 @@ class Pill:
         self._canvas.configure(cursor="hand2" if on else "")
 
 
+def menu(parent, values: list, lang: str, **options) -> ctk.CTkOptionMenu:
+    return ctk.CTkOptionMenu(parent, values=values, **{
+        "height": 36, "corner_radius": 12, "dynamic_resizing": False, "font": font(lang, 14),
+        "dropdown_font": font(lang, 13), "fg_color": PANEL, "button_color": PANEL, "button_hover_color": PANEL,
+        "text_color": TEXT, "dropdown_fg_color": PANEL, "dropdown_hover_color": FIELD, "dropdown_text_color": TEXT,
+        **options})
+
+
 def slider(parent, low: float, high: float, command) -> ctk.CTkSlider:
     return ctk.CTkSlider(parent, from_=low, to=high, command=command, fg_color=LINE, progress_color=ACCENT,
                          button_color=ACCENT, button_hover_color=ACCENT_HOVER)

@@ -147,6 +147,11 @@ def is_down(code: int) -> bool:
     return WINDOWS and bool(user32.GetAsyncKeyState(code) & 0x8000)
 
 
+def was_tapped(code: int) -> bool:
+    """上次查询以后有没有按过，用来补上两次查询之间很快的点击。"""
+    return WINDOWS and bool(user32.GetAsyncKeyState(code) & 1)
+
+
 class Hotkeys:
     """全局快捷键。on_press(名称) 和 on_failed(名称) 在后台线程里执行。"""
 

@@ -1,7 +1,7 @@
 """按键：名称、检查和录入。按键用 Windows 的虚拟键码表示，组合键写成 [修饰键..., 主键]。"""
 import windows
 
-CTRL, SHIFT, ALT = 0x11, 0x10, 0x12
+CTRL, SHIFT, ALT, ENTER, BACKSPACE = 0x11, 0x10, 0x12, 0x0D, 0x08
 MODIFIERS = {CTRL: "Ctrl", ALT: "Alt", SHIFT: "Shift"}
 ESCAPE = 0x1B
 _LEFT_RIGHT = {0xA0: "左 Shift", 0xA1: "右 Shift", 0xA2: "左 Ctrl", 0xA3: "右 Ctrl", 0xA4: "左 Alt", 0xA5: "右 Alt"}
@@ -16,7 +16,8 @@ _NAMES = {
 }
 _JAPANESE = {"鼠标中键": "マウス中ボタン", "鼠标侧键 1": "マウスサイドボタン 1", "鼠标侧键 2": "マウスサイドボタン 2"}
 DEFAULT = {"talk": [0x05], "mic": [CTRL, ALT, 0x4D], "show": [CTRL, ALT, 0x48], "move": [CTRL, ALT, 0x4A],
-           "review": [CTRL, ALT, 0x4B]}
+           "review": [CTRL, ALT, 0x4B], "send": [CTRL, ALT, ENTER], "undo": [CTRL, ALT, BACKSPACE]}
+MANUAL_ONLY = ("send", "undo")  # 只在“按快捷键发送”时有用，平时不占用这些键
 
 
 def describe(combo: list, lang: str) -> str:
@@ -44,12 +45,14 @@ class Recorder:
             return None
         if self._single:
             return down[:1] or None
-        main = [code for code in down if code not in _LEFT_RIGHT and not is_mouse(code)]
+        if down and is_mouse(down[0]):
+            return down[:1]
+        main = [code for code in down if code not in _LEFT_RIGHT]
         if not main:
             return None
         return [code for code in MODIFIERS if windows.is_down(code)] + main[:1]
 
 
 def allowed(combo: list) -> bool:
-    """全局快捷键会抢走这个按键，所以除了 F1-F24 都要带 Ctrl 或 Alt。"""
-    return 0x70 <= combo[-1] <= 0x87 or CTRL in combo or ALT in combo
+    """全局快捷键会抢走键盘按键，所以除了 F1-F24 都要带 Ctrl 或 Alt。鼠标键不会被抢走。"""
+    return is_mouse(combo[0]) or 0x70 <= combo[-1] <= 0x87 or CTRL in combo or ALT in combo
