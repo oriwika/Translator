@@ -21,13 +21,14 @@ _オーバーレイの表示イメージ（背景は合成です）。_
 - **二言語の履歴**：原文と翻訳を並べて表示し、検索、絞り込み、書き出しができます。
 - **VRChat のチャットボックス**：自分の発言と訳文を VRChat の頭上に表示できます。初期設定ではオフです。
 - **自分のサーバー**：接続は TLS で暗号化され、サーバーコードだけで入室できます。アカウント登録は不要です。
+- **翻訳サービスを選べる**：Microsoft Translator、または DeepSeek など OpenAI 互換の言語モデルを、Web 管理パネルで切り替えられます。
 - **ポータブル**：設定もモデルもアプリのフォルダー内に保存されます。フォルダーを削除すれば何も残りません。
 
 ## 使い始める
 
 1 人がサーバーを用意し、2 人がそれぞれクライアントを起動します。
 
-1. **サーバー**：公開 IP を持つ Linux サーバーと、[Microsoft Translator](https://azure.microsoft.com/ja-jp/pricing/details/translator/) のキー（無料枠は毎月 200 万文字）を用意します。[サーバーの使い方](docs/server.ja.md)に沿ってインストールすると、サーバーコードが表示されます。
+1. **サーバー**：公開 IP を持つ Linux サーバーと、翻訳キーを用意します。[Microsoft Translator](https://azure.microsoft.com/ja-jp/pricing/details/translator/)（無料枠は毎月 200 万文字）か、DeepSeek などの言語モデルを使えます。[サーバーの使い方](docs/server.ja.md)に沿ってインストールすると、サーバーコードが表示されます。
 2. **クライアント**：Windows で [`translator-client-windows-x64.zip`](https://github.com/oriwika/Translator/releases/latest) をダウンロードして展開し、`start.bat` をダブルクリックします。サーバーコード、ルーム番号、名前を入力してください。詳しくは[クライアントの使い方](docs/client.ja.md)をご覧ください。
 
 ゲームはボーダーレスウィンドウに設定してください。
@@ -38,7 +39,7 @@ _オーバーレイの表示イメージ（背景は合成です）。_
 flowchart LR
     A["あなたの PC<br>音声認識：Parakeet"] <-->|文字、TLS| S["自分のサーバー<br>中継と履歴の保存"]
     B["相手の PC<br>音声認識：SenseVoice"] <-->|文字、TLS| S
-    S <-->|文字| T["Microsoft Translator または DeepSeek"]
+    S <-->|文字| T["Microsoft Translator、DeepSeek など"]
 ```
 
 | フォルダー | 内容 |

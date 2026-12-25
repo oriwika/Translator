@@ -21,13 +21,14 @@ _悬浮窗效果图，背景为模拟画面。_
 - **双语聊天记录**：每条消息同时显示原文和译文，可以搜索、筛选和导出。
 - **VRChat 聊天框**：可以把自己说的话和译文显示在 VRChat 的头顶，默认关闭。
 - **自己的服务器**：连接用 TLS 加密，凭一行服务器码进入，不用注册账号。
+- **翻译服务可选**：微软翻译，或 DeepSeek 等兼容 OpenAI 接口的大模型，在网页管理面板里切换。
 - **绿色软件**：设置和模型都在程序文件夹里，删掉文件夹就干净了。
 
 ## 开始使用
 
 需要一个人架设服务器，两个人各自打开客户端。
 
-1. **服务端**：准备一台有公网 IP 的 Linux 服务器和一个[微软翻译](https://azure.microsoft.com/pricing/details/translator/)密钥（免费档每月 200 万字符）。按[服务端使用文档](docs/server.md)安装，得到一行服务器码。
+1. **服务端**：准备一台有公网 IP 的 Linux 服务器和一个翻译密钥，可以用[微软翻译](https://azure.microsoft.com/pricing/details/translator/)（免费档每月 200 万字符）或 DeepSeek 等大模型。按[服务端使用文档](docs/server.md)安装，得到一行服务器码。
 2. **客户端**：在 Windows 上下载 [`translator-client-windows-x64.zip`](https://github.com/oriwika/Translator/releases/latest)，解压后双击 `start.bat`，填服务器码、房间号和昵称。详见[客户端使用文档](docs/client.md)。
 
 游戏请设成无边框窗口模式。
@@ -38,7 +39,7 @@ _悬浮窗效果图，背景为模拟画面。_
 flowchart LR
     A["你的电脑<br>语音识别：SenseVoice"] <-->|文字，TLS| S["你的服务器<br>转发、保存记录"]
     B["朋友的电脑<br>语音识别：Parakeet"] <-->|文字，TLS| S
-    S <-->|文字| T["微软翻译或 DeepSeek"]
+    S <-->|文字| T["微软翻译、DeepSeek 等"]
 ```
 
 | 目录 | 内容 |

@@ -1,8 +1,9 @@
-"""Translator 服务端：转发文字、调用翻译、保存最近的聊天记录。
+"""翻译聊天室服务器：转发文字、调用翻译、保存最近的聊天记录，附带网页管理面板。
 
 只用 Python 标准库（3.8 以上）。连接用 TLS 加密，每行一条 JSON。
 """
 import asyncio
+import collections
 import concurrent.futures
 import hmac
 import json
@@ -10,9 +11,10 @@ import logging
 import os
 import sqlite3
 import ssl
-import threading
 import time
 
+import panel
+import settings
 import translate
 
 MAX_LINE = 8192
@@ -30,6 +32,10 @@ class Store:
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT, cid TEXT,"
             " name TEXT, lang TEXT, text TEXT, translation TEXT, at REAL, UNIQUE (room, cid))"
+        )
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS usage (month TEXT, service TEXT, done INTEGER, failed INTEGER, chars INTEGER,"
+            " tokens_in INTEGER, tokens_out INTEGER, ms INTEGER, PRIMARY KEY (month, service))"
         )
 
     def add(self, room: str, cid: str, name: str, lang: str, text: str):
@@ -52,6 +58,25 @@ class Store:
         with self._db:
             self._db.execute("UPDATE messages SET translation = ? WHERE id = ?", (text, message_id))
 
+    def count(self, attempt: translate.Attempt) -> None:
+        ok = attempt.error is None
+        with self._db:
+            key = (time.strftime("%Y-%m", time.gmtime()), attempt.service)
+            self._db.execute("INSERT OR IGNORE INTO usage VALUES (?,?,0,0,0,0,0,0)", key)
+            self._db.execute(
+                "UPDATE usage SET done = done + ?, failed = failed + ?, chars = chars + ?, tokens_in = tokens_in + ?,"
+                " tokens_out = tokens_out + ?, ms = ms + ? WHERE month = ? AND service = ?",
+                (ok, not ok, attempt.chars if ok else 0, attempt.tokens_in, attempt.tokens_out,
+                 attempt.ms if ok else 0, *key),
+            )
+
+    def usage(self) -> dict:
+        """本月每个翻译服务的用量。"""
+        names = ("done", "failed", "chars", "tokens_in", "tokens_out", "ms")
+        rows = self._db.execute(f"SELECT service, {', '.join(names)} FROM usage WHERE month = ?",
+                                (time.strftime("%Y-%m", time.gmtime()),))
+        return {row[0]: dict(zip(names, row[1:])) for row in rows}
+
     def history(self, room: str) -> list:
         names = ("id", "cid", "name", "lang", "text", "translation", "at")
         rows = self._db.execute(
@@ -68,7 +93,11 @@ class Member:
         transport = self.writer.transport
         if transport.is_closing():
             return
-        if transport.get_write_buffer_size() > 1 << 20:
+        try:
+            waiting = transport.get_write_buffer_size()
+        except AttributeError:
+            return  # 旧版 Python 里，对方刚断开时会这样
+        if waiting > 1 << 20:
             transport.abort()  # 对方早就收不到了，别让数据一直堆在内存里
             return
         self.writer.write(encode(message))
@@ -83,20 +112,26 @@ def clean(value, limit: int) -> str:
 
 
 class Server:
-    def __init__(self, store: Store, token: str, new_translator):
-        self._store = store
-        self._token = token.encode()
+    def __init__(self, store: Store, options: settings.Settings):
+        self.store, self.settings = store, options
+        self.errors = collections.deque(maxlen=20)  # 最近的翻译错误，给管理面板看
         self._rooms = {}
         self._connections = 0
         self._tasks = set()
         self._pool = concurrent.futures.ThreadPoolExecutor(4)
-        self._new_translator = new_translator
-        self._local = threading.local()  # 每个线程各用一个连接
+        self.reload()
 
-    def _translate(self, text: str, source: str, target: str) -> str:
-        if not hasattr(self._local, "translator"):
-            self._local.translator = self._new_translator()
-        return self._local.translator.translate(text, source, target)
+    def reload(self) -> None:
+        """翻译设置改过之后调用。"""
+        self._translator = translate.Translator(self.settings.options())
+
+    def kick_all(self) -> None:
+        for members in self._rooms.values():
+            for member in members:
+                member.writer.close()
+
+    def people(self) -> dict:
+        return {room: sorted(m.name for m in members) for room, members in sorted(self._rooms.items())}
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self._connections += 1
@@ -108,7 +143,7 @@ class Server:
             if not hello or hello.get("type") != "join":
                 return
             token = hello.get("token")
-            if not isinstance(token, str) or not hmac.compare_digest(token.encode(), self._token):
+            if not isinstance(token, str) or not hmac.compare_digest(token.encode(), self.settings.token.encode()):
                 await asyncio.sleep(1)
                 writer.write(encode({"type": "refused", "reason": "token"}))
                 await writer.drain()
@@ -119,7 +154,7 @@ class Server:
                 return
             member = Member(writer, name, lang)
             self._rooms.setdefault(room, set()).add(member)
-            member.send({"type": "joined", "history": self._store.history(room)})
+            member.send({"type": "joined", "history": self.store.history(room)})
             self._announce(room)
             while True:
                 message = await self._read(reader, IDLE_SECONDS)
@@ -163,7 +198,7 @@ class Server:
         text, cid = clean(message.get("text"), MAX_TEXT), clean(message.get("cid"), 64)
         if not text or not cid:
             return
-        saved = self._store.add(room, cid, member.name, member.lang, text)
+        saved = self.store.add(room, cid, member.name, member.lang, text)
         if not saved:
             return
         self._broadcast(room, {"type": "message", **saved})
@@ -176,13 +211,19 @@ class Server:
         target = "ja" if source == "zh" else "zh"
         reply = {"type": "translation", "id": saved["id"]}
         try:
-            reply["text"] = await asyncio.get_running_loop().run_in_executor(
-                self._pool, self._translate, saved["text"], source, target
+            attempts = await asyncio.get_running_loop().run_in_executor(
+                self._pool, self._translator.translate, saved["text"], source, target
             )
-            self._store.set_translation(saved["id"], reply["text"])
-        except translate.TranslateError as exc:
-            log.warning("translation failed: %s", exc)
-            reply["error"] = exc.code
+            for attempt in attempts:
+                self.store.count(attempt)
+                if attempt.error:
+                    log.warning("translation failed: %s %s %s", attempt.service, attempt.error.code, attempt.error.detail)
+                    self.errors.append({"at": time.time(), "service": attempt.service, "detail": attempt.error.detail})
+            if attempts[-1].error:
+                reply["error"] = attempts[0].error.code
+            else:
+                reply["text"] = attempts[-1].text
+                self.store.set_translation(saved["id"], reply["text"])
         except Exception:
             log.exception("translation failed")
             reply["error"] = "service"
@@ -195,14 +236,16 @@ async def main() -> None:
     data = env.get("STATE_DIRECTORY", ".")
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(env["ROOM_CERT"], env["ROOM_CERT_KEY"])
-    server = Server(
-        Store(os.path.join(data, "messages.db")), env["ROOM_TOKEN"],
-        lambda: translate.make_translator(
-            env.get("TRANSLATE_SERVICE", "azure"), env["TRANSLATE_KEY"], env.get("TRANSLATE_REGION", "")),
-    )
+    server = Server(Store(os.path.join(data, "messages.db")), settings.Settings(env, data))
     port = int(env.get("ROOM_PORT", "8765"))
     listener = await asyncio.start_server(server.handle, None, port, ssl=context, limit=MAX_LINE)
     log.info("listening on port %d", port)
+    panel_port = int(env.get("PANEL_PORT", "8766"))
+    try:
+        await asyncio.start_server(panel.Panel(server).handle, None, panel_port, ssl=context, limit=panel.MAX_HEAD)
+        log.info("panel on port %d", panel_port)
+    except OSError as exc:
+        log.error("panel cannot start: %s", exc)  # 面板打不开也不影响聊天
     async with listener:
         await listener.serve_forever()
 
